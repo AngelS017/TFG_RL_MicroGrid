@@ -217,15 +217,14 @@ class ContinuousAgent(nn.Module):
   def get_action_beta_distribution(self, x):
     features = self.actor['shared'](x)
     
-    # alpha es dependiente del estado (predicho por la red)
-    # Ya lleva el Softplus internamente. Sumamos 1.0 para α > 1
-    alpha = self.actor['alpha'](features) + 1.0
-    
-    # beta es independiente del estado (nn.Parameter global)
-    # Aplicamos Softplus y sumamos 1.0 para β > 1
-    beta_param = self.actor['beta'](features) + 1.0
+    alpha_raw = self.actor['alpha'](features) + 0.01
+    beta_raw = self.actor['beta'](features) + 0.01
 
-    action_dist = Beta(concentration1=alpha, concentration0=beta_param)
+    # Apply Variance Clipping and the + 1.0 to make sure all values are >= 0
+    #alpha = torch.clamp(alpha_raw, min=0.0, max=50.0) + 1.0
+    #beta_param = torch.clamp(beta_raw, min=0.0, max=50.0) + 1.0
+
+    action_dist = Beta(concentration1=alpha_raw, concentration0=beta_raw)
     return action_dist
 
   def sample_action_and_probability(self, x, action=None):

@@ -82,6 +82,7 @@ def make_env_continuous(base_env, seed, gamma):
     env = base_env()
     env = gym.wrappers.RecordEpisodeStatistics(env)
 
+    #env = gym.wrappers.NormalizeObservation(env)
     # ¡PyMgrid ya normaliza las observaciones internamente a [0, 1]!
     # Solo añadimos un clip de seguridad por si la variable no acotada (-inf) da un pico extremo
     env = gym.wrappers.TransformObservation(env, lambda obs: np.clip(obs, -10, 10), observation_space=env.observation_space)
@@ -116,7 +117,29 @@ def make_env_discrete(base_env, seed, max_episode_steps):
 
   return thunk
 
+class RunningMeanStd:
+  def __init__(self, epsilon=1e-4, shape=(), device="cpu"):
+      self.mean = torch.zeros(shape, dtype=torch.float32, device=device)
+      self.var = torch.ones(shape, dtype=torch.float32, device=device)
+      self.count = epsilon
 
+  def update(self, x):
+    batch_mean = torch.mean(x, dim=0)
+    batch_var = torch.var(x, dim=0, unbiased=False)
+    batch_count = x.shape[0]
+    
+    delta = batch_mean - self.mean
+    tot_count = self.count + batch_count
+
+    new_mean = self.mean + delta * batch_count / tot_count
+    m_a = self.var * self.count
+    m_b = batch_var * batch_count
+    M2 = m_a + m_b + torch.square(delta) * self.count * batch_count / tot_count
+    new_var = M2 / tot_count
+
+    self.mean = new_mean
+    self.var = new_var
+    self.count = tot_count
 
 class PPO:
   def __init__(
@@ -214,6 +237,8 @@ class PPO:
       self.scaler = torch.amp.GradScaler("cuda")
     else:
       self.scaler = torch.amp.GradScaler("cpu")
+
+    self.return_rms = RunningMeanStd(shape=(), device=device)
   
   def compute_advantages_gae(self, rewards, values, dones, next_observation_done, next_value):
     #print(rewards.shape, values.shape, dones.shape, next_observation_done.shape, next_value.shape)
@@ -295,23 +320,23 @@ class PPO:
         self.writer.add_scalar("charts/episode_length", ep_length, self.global_timestep)
         self.writer.add_scalar("charts/mean_reward_episode", ep_mean_reward, self.global_timestep)
         self.writer.flush()
-
+    """
     with torch.no_grad():
       # Get the value of the next observation
       next_value = self.agent.get_value(next_observation).reshape(1, -1)
 
       # Compute the advantages using using Generalized Advantage Estimation (GAE)
       advantages_gae, returns_gae = self.compute_advantages_gae(self.ppo_buffer.rewards, self.ppo_buffer.values, self.ppo_buffer.dones, next_observation_done, next_value)
-
+  """
     # Flatten the data from this batch for later use in update_policy
     batch_observations = self.ppo_buffer.observations.reshape((-1,) + self.vectorized_environments.single_observation_space.shape)
     batch_log_probs = self.ppo_buffer.log_probs.reshape(-1,)
     batch_actions = self.ppo_buffer.actions.reshape((-1,) + self.vectorized_environments.single_action_space.shape)
-    batch_advantages = advantages_gae.reshape(-1,)
-    batch_returns = returns_gae.reshape(-1,)
-    batch_values = self.ppo_buffer.values.reshape(-1,)
+    #batch_advantages = advantages_gae.reshape(-1,)
+    #batch_returns = returns_gae.reshape(-1,)
+    #batch_values = self.ppo_buffer.values.reshape(-1,)
 
-    return batch_observations, batch_actions, batch_log_probs, batch_advantages, batch_returns, batch_values
+    return batch_observations, batch_actions, batch_log_probs, next_observation, next_observation_done
 
 
   def calculate_policy_gradient_loss(self, minibatch_advantages, ratio):
@@ -354,8 +379,44 @@ class PPO:
 
     return np.nan if var_y_true == 0 else 1 - torch.var(y_true - y_pred, correction=0) / var_y_true
 
-  def update_policy(self, batch_observations, bacth_actions, batch_log_probs, batch_advantages, batch_returns, batch_values):
+  def update_policy(self, batch_observations, batch_actions, batch_log_probs, next_observation, next_observation_done):
     for epoch in range(self.num_epochs):
+      with torch.no_grad():
+        # NUEVO VFN: La red predice ahora valores normalizados, así que los guardamos.
+        new_values_norm_flat = self.agent.get_value(batch_observations).reshape(-1,)
+        next_value_norm_flat = self.agent.get_value(next_observation).reshape(-1,)
+
+        # NUEVO VFN: Desnormalizamos la predicción multiplicando por la desviación estándar 
+        # y sumando la media para recuperar el "dinero" real y poder calcular el GAE.
+        new_values_raw_flat = (new_values_norm_flat * torch.sqrt(self.return_rms.var + 1e-8)) + self.return_rms.mean
+        next_value_raw_flat = (next_value_norm_flat * torch.sqrt(self.return_rms.var + 1e-8)) + self.return_rms.mean
+
+        new_values = new_values_raw_flat.reshape(self.num_rollout_steps, self.num_envs)
+        next_value = next_value_raw_flat.reshape(1, -1)
+
+        # Usamos los valores desnormalizados (reales) en la función GAE
+        advantages_gae, returns_gae = self.compute_advantages_gae(
+            self.ppo_buffer.rewards, new_values, self.ppo_buffer.dones, 
+            next_observation_done, next_value
+        )
+        
+        batch_advantages = advantages_gae.reshape(-1,)
+        batch_returns = returns_gae.reshape(-1,) # Retornos Reales
+        batch_values = new_values.reshape(-1,)   # Valores Reales
+
+      # NUEVO VFN: Al inicio de cada Epoch (solo en el primero para no inflar los datos),
+      # enseñamos al rastreador los retornos reales que acabamos de calcular.
+      if epoch == 0:
+          self.return_rms.update(batch_returns)
+
+      # NUEVO VFN: Ahora que tenemos la media y varianza actualizada, creamos 
+      # el "Target Normalizado" (Mean 0, Std 1) que usaremos para entrenar al Crítico.
+      batch_returns_norm = (batch_returns - self.return_rms.mean) / torch.sqrt(self.return_rms.var + 1e-8)
+
+      # Normalize advantages to reduce variance in the update of the policy
+      if self.normalize_advantages:
+        batch_advantages = (batch_advantages - batch_advantages.mean()) / (batch_advantages.std() + 1e-8)
+
       batch_indices = torch.randperm(self.batch_size, device=self.device)
 
       for start in range(0, self.batch_size, self.minibatch_size):
@@ -363,15 +424,19 @@ class PPO:
         # Obtain the observations, log_probs, actions, advantages, returns and values of the current mini batch
         minibatch_observations = batch_observations[minibatch_indices]
         minibatch_log_probs = batch_log_probs[minibatch_indices]
-        minibatch_actions = bacth_actions[minibatch_indices]
+        minibatch_actions = batch_actions[minibatch_indices]
         minibatch_advantages = batch_advantages[minibatch_indices]
-        minibatch_returns = batch_returns[minibatch_indices]
+        
+        # NUEVO VFN: Extraemos el Target Normalizado para este minibatch en lugar del real
+        minibatch_returns_norm = batch_returns_norm[minibatch_indices]
         minibatch_values = batch_values[minibatch_indices]
 
         with autocast(device_type=self.device.type):
           # Get the new log_probs of the minibatch actions, the entropy and values of the minibatch observations
           _, new_log_probs = self.agent.sample_action_and_probability(minibatch_observations, minibatch_actions)
           entropy = self.agent.get_entropy(minibatch_observations)
+          
+          # NUEVO VFN: El Crítico escupe valores normalizados directamente
           newvalues = self.agent.get_value(minibatch_observations)
 
           # Ratio between old and new policy
@@ -379,16 +444,15 @@ class PPO:
           log_ratio = new_log_probs - minibatch_log_probs
           ratio = log_ratio.exp()
 
-          # Normalize advantages to reduce variance in the update of the policy
-          if self.normalize_advantages:
-            minibatch_advantages = (minibatch_advantages - minibatch_advantages.mean()) / (minibatch_advantages.std() + 1e-8)
-
           # Compute the clip loss
           # L^CLIP(θ) = -E[min(r_t(θ) * A_t, clip(r_t(θ), 1-ε, 1+ε) * A_t)]
           policy_gradient_loss = self.calculate_policy_gradient_loss(minibatch_advantages, ratio)
+          
           # Compute the value loss
           # L^VF(θ) = E[(V_θ(s_t) - R_t)^2]
-          value_loss = self.calculate_value_loss(newvalues, minibatch_returns, minibatch_values)
+          # NUEVO VFN: Pasamos la predicción (normalizada) y el target (normalizado)
+          value_loss = self.calculate_value_loss(newvalues, minibatch_returns_norm, minibatch_values)
+          
           # Compute entropy loss
           entropy_loss = entropy.mean()
 
@@ -420,6 +484,8 @@ class PPO:
           break
 
     # Calculate the explained varaince which measures how
+    # NUEVO VFN: Mantenemos el cálculo de la métrica usando retornos reales y 
+    # predicciones desnormalizadas para que el % mantenga su sentido físico original.
     explained_variance = self.calculate_explained_variance(batch_returns, batch_values)
 
     # Record results for saving info
@@ -466,10 +532,10 @@ class PPO:
 
     for update in range(self.num_updates):
       # Perform the rollout data step
-      batch_observations, bacth_actions, batch_log_probs, batch_advantages, batch_returns, batch_values = self.rollout_data(next_observation, next_observation_done)
+      batch_observations, batch_actions, batch_log_probs, next_observation, next_observation_done = self.rollout_data(next_observation, next_observation_done)
 
       # Update the policy (perform the trainig into the neural networks of the actor and critic)
-      update_results = self.update_policy(batch_observations, bacth_actions, batch_log_probs, batch_advantages, batch_returns, batch_values)
+      update_results = self.update_policy(batch_observations, batch_actions, batch_log_probs, next_observation, next_observation_done)
 
       # Save all info into Tensorboard
       for key, value in update_results.items():
