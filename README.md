@@ -60,14 +60,16 @@ In `ContinuousMicrogridEnv`, the raw 4D action vector `[battery, genset_status, 
 
 * **`SlackBusWrapper` (Action-Space Reduction & Physical Coherence):**
   * **Reduces the agent's action space from 4 to 2 active actions** $[a_{\text{batt}}, a_{\text{gen}}] \in [0, 1]^2$: eliminates the redundant grid action (which polluted PPO's joint `log_prob`) and unifies diesel generator status and power into a single continuous control variable (off for $a_{\text{gen}} < 0.50$, and linearly mapped to $[P_{\text{gen,min}}, P_{\text{gen,max}}]$ for $a_{\text{gen}} \in [0.50, 1.0]$).
-  * **Analytical Grid Slack Bus:** The main utility grid automatically absorbs or supplies the exact residual power balance ($P_{\text{grid}} = P_{\text{net\_load}} - P_{\text{gen}} - P_{\text{batt}}$), completely eliminating unforced loss-of-load and overgeneration penalties.
+  * **Analytical Grid Slack Bus:** The main utility grid automatically absorbs or supplies the exact residual power balance ($P_{\text{grid}} = P_{\text{net-load}} - P_{\text{gen}} - P_{\text{batt}}$), completely eliminating unforced loss-of-load and overgeneration penalties.
   * **PyMgrid `BatteryModule.reset()` Bug Fix:** Fixes a bug in PyMgrid where `BatteryModule.reset()` did not restore `_current_charge` and `_soc` to `init_charge` / `init_soc` at the start of new episodes.
-  * **Deterministic Solar Surplus Capture & Dynamic Pre-Solar Reserve Envelope:** When there is free solar surplus ($\text{net\_load} < 0$), the battery automatically absorbs 100% of it (since grid export pays `0.00 €/kWh`). When demand exceeds solar ($\text{net\_load} \ge 0$), the agent controls battery discharge while optionally keeping a 58% SoC physical reserve until upcoming PV generation enters the 4–5h forecast horizon ($\text{pv\_horizon} > 0.135 \cdot P_{\text{pv,max}}$, i.e., `15,081.81 kW` in Scenario 22), unlocking full discharge during high-tariff, high-$\text{CO}_2$ morning peak periods.
+  * **Deterministic Solar Surplus Capture & Dynamic Pre-Solar Reserve Envelope:** When there is free solar surplus (`net_load < 0`), the battery automatically absorbs 100% of it (since grid export pays `0.00 €/kWh`). When demand exceeds solar (`net_load >= 0`), the agent controls battery discharge while optionally keeping a 58% SoC physical reserve until upcoming PV generation enters the 4–5h forecast horizon ($P_{\text{pv,horizon}} > 0.135 \cdot P_{\text{pv,max}}$, i.e., `15,081.81 kW` in Scenario 22), unlocking full discharge during high-tariff, high-CO₂ morning peak periods.
 * **`StretchedBoundaryActionWrapper`:**
   * Linearly maps the interval $[\varepsilon, 1 - \varepsilon]$ ($\varepsilon = 0.05$) of the Beta distribution to $[0.0, 1.0]$, allowing the Actor to output exact `0.0` (100% battery hold during off-peak periods) and exact `1.0` (maximum discharge during peak periods) without suffering from the asymptotic tail of Sigmoid/Beta outputs.
 * **`SafeScaleReward` (Baseline Subtraction & Scenario-Calibrated Opportunity Cost):**
-  * Removes the unavoidable *"Grid-Only"* baseline cost $C_{\text{grid-only}}(t)$ from each step reward and charges a dynamically calibrated opportunity cost ($\lambda = 0.08582\text{ €/kWh}_{\text{int}}$ in Scenario 22, derived automatically from the scenario's off-peak grid import tariffs, $\text{CO}_2$ intensity, battery efficiency, and cycle wear cost) per internal kWh discharged from the battery, then scales by `10,000`:
-    $$r_{\text{shaped}}(t) = \frac{r_{\text{env}}(t) + C_{\text{grid-only}}(t) - \lambda \cdot \Delta E_{\text{dis,int}}(t)}{10\,000}$$
+  * Removes the unavoidable *"Grid-Only"* baseline cost $C_{\text{grid-only}}(t)$ from each step reward and charges a dynamically calibrated opportunity cost ($\lambda = 0.08582$ €/kWh in Scenario 22, derived automatically from the scenario's off-peak grid import tariffs, CO₂ intensity, battery efficiency, and cycle wear cost) per internal kWh discharged from the battery, then scales by `10,000`:
+
+$$r_{\text{shaped}}(t) = \frac{r_{\text{env}}(t) + C_{\text{grid-only}}(t) - \lambda \cdot \Delta E_{\text{dis,int}}(t)}{10\,000}$$
+
   * This eliminates exogenous demand variance for the Critic and gives the agent a clear immediate signal: discharging during cheap off-peak periods yields a strictly negative reward (`< 0`), whereas discharging during expensive peak periods yields a strictly positive reward (`> 0`).
 
 ---
@@ -90,7 +92,7 @@ The table below summarizes the progression across key milestones in [`Experiment
 | **`Test 63` (+ Dynamic Calibration — Best Model)** | **`43,996,907.19 €`** | **`5,023.05 €/h`** | **`+145,913.82 €`** |
 | **`Test 64` (Ablation: Without Pre-Solar Reserve)** | `44,050,405.34 €` | `5,029.16 €/h` | **`+92,415.67 €`** |
 
-> **Key Takeaway:** Unlike the myopic RBC—which immediately discharges the battery as soon as solar generation is no longer enough to cover demand—the continuous PPO agent (`Test 63`) learns to hold its stored energy during cheap off-peak afternoon hours and wait to discharge during high-tariff evening and high-$\text{CO}_2$ morning peak hours, breaking below the `44.00M €` annual cost barrier and reducing annual operational costs by **`145,913.82 €`** compared to the RBC (`95.62%` of the global 8,759-hour Perfect-Foresight Linear Programming Oracle).
+> **Key Takeaway:** Unlike the myopic RBC—which immediately discharges the battery as soon as solar generation is no longer enough to cover demand—the continuous PPO agent (`Test 63`) learns to hold its stored energy during cheap off-peak afternoon hours and wait to discharge during high-tariff evening and high-CO₂ morning peak hours, breaking below the `44.00M €` annual cost barrier and reducing annual operational costs by **`145,913.82 €`** compared to the RBC (`95.62%` of the global 8,759-hour Perfect-Foresight Linear Programming Oracle).
 
 ---
 
