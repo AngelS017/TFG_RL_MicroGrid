@@ -1,10 +1,17 @@
 <h1 align="center"> Microgrid Management with Reinforcement Learning </h1>
 
-<p style="text-align:center;">
-  <img src="images/Microgrid_DQN_PPO_logo.png" alt="ABC Logo"
-       style="max-height:70vh; width:auto; display:block; margin:0 auto;">
+<p align="center">
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12"></a>
+  <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.7-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch 2.7"></a>
+  <a href="https://gymnasium.farama.org/"><img src="https://img.shields.io/badge/Gymnasium-1.1-0081A5" alt="Gymnasium 1.1"></a>
+  <a href="https://github.com/Total-RD/pymgrid"><img src="https://img.shields.io/badge/PyMgrid-1.2.2-10B981" alt="PyMgrid 1.2.2"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
 </p>
 
+<p style="text-align:center;">
+  <img src="images/Microgrid_DQN_PPO_logo.png" alt="Microgrid Management with Reinforcement Learning Logo"
+       style="max-height:70vh; width:auto; display:block; margin:0 auto;">
+</p>
 
 <h3 align="center"> Comparative study of Deep Q-Network (DQN) and Proximal Policy Optimization (PPO) versus Rule-Based Controller (RBC) in Microgrid Energy Management</h3>
 
@@ -14,27 +21,179 @@
 <details open="open">
   <summary>Table of Contents</summary>
 
-0. [➤ Post-TFG Updates: Continuous PPO & Outperforming the RBC](#updates)
-1. [➤ About The Project](#about-the-project)
-2. [➤ Folder Structure](#folder-structure)
-3. [➤ Test Environment](#test-environment)
-4. [➤ Implementation of DQN and PPO](#dqn-ppo)
-5. [➤ Microgrid](#microgrid)
-6. [➤ Pymgrid](#pymgrid)
-7. [➤ Results and Discussion (Original Discrete TFG)](#results-and-discussion)
-8. [➤ Conclusion](#conclusion)
-9. [➤ References](#references)
+1. [➤ Overview & Highlights](#overview)
+2. [➤ Key Results (Scenario 22)](#key-results)
+3. [➤ Domain Background: Microgrid & PyMgrid](#microgrid-pymgrid)
+4. [➤ Architecture & Methodology](#architecture)
+5. [➤ PyMgrid Simulator Profiling & Optimization](#simulator-optimization)
+6. [➤ Quickstart & Folder Structure](#quickstart)
+7. [➤ Test Environment](#test-environment)
+8. [➤ Original Discrete TFG Study (Scenarios 0 & 22)](#discrete-tfg-study)
+9. [➤ Limitations & Future Work](#future-work)
+10. [➤ Conclusion](#conclusion)
+11. [➤ Citation & References](#citation)
 
 </details>
 
 </br>
 
+---
 
-## :rocket: Post-TFG Updates: Continuous PPO & Outperforming the RBC <a id="updates"></a>
+## :memo: Overview <a id="overview"></a>
 
-Following the defense of the original Final Degree Project (TFG)—which focused on `DiscreteMicrogridEnv` where RL agents converged to the same priority-list behavior as the Rule-Based Controller (RBC)—the project was extended to the **continuous action space (`ContinuousMicrogridEnv`)** on **Scenario 22**. Through environment profiling, physics-informed wrappers, and architectural/training improvements in PPO, the continuous RL agent now **significantly outperforms the industrial RBC baseline**.
+This repository presents a from-scratch **Deep Reinforcement Learning (DRL)** framework in PyTorch for optimal **Microgrid Energy Management** using [PyMgrid](https://github.com/Total-RD/pymgrid).
+
+Originally developed as a **Computer Engineering Final Degree Project (TFG)** comparing custom **DQN** and **PPO** implementations against PyMgrid's industrial **Rule-Based Controller (RBC)** on discrete priority-list environments, the project was subsequently extended to **continuous control (`ContinuousMicrogridEnv`)**. By combining a **state-dependent $\text{Beta}(\alpha, \beta)$ policy**, **physics-informed Gymnasium wrappers**, **differential reward shaping**, and **13 core simulator optimizations**, the continuous PPO agent decisively **outperforms the industrial RBC baseline** on Scenario 22.
+
+### Highlights at a Glance
+
+| Metric | Result | Context |
+| :--- | :--- | :--- |
+| **Annual Cost Savings vs. RBC** | **`+145,913.82 €/year`** | `43.997M €` (`Test 63`) vs. `44.143M €` (RBC) on Scenario 22 (`8,759` hourly steps) |
+| **Proximity to Global Optimum** | **`95.62%` of LP Oracle** | Evaluated against the global 8,759-hour Perfect-Foresight Linear Programming Oracle |
+| **Simulator Throughput Gain** | **`5.05×` faster (`-80.2%`)** | `19.603 s → 3.881 s` per 10,000 continuous steps across 13 `cProfile` phases |
+| **Systematic Ablations** | **`64` documented runs** | Full hyperparameter and architecture progression logged in [`Experiments.md`](Experiments.md) |
+| **RL Codebase** | **Pure PyTorch (No SB3)** | CleanRL-style DQN & Discrete/Continuous PPO with FP16 AMP, `torch.compile`, and JIT GAE |
 
 ---
+
+## :chart_with_upwards_trend: Key Results (Scenario 22) <a id="key-results"></a>
+
+### Learned Time-of-Use & CO₂ Arbitrage: Continuous Beta-PPO vs. RBC
+
+Unlike the myopic RBC—which discharges stored battery energy as soon as solar generation falls short of demand—**Continuous Beta-PPO (`Test 63`)** holds its battery state of charge flat through cheap off-peak afternoon tariffs (`0.08 €/kWh`), preserves a pre-solar overnight reserve, and strategically discharges during expensive evening and high-CO₂ morning peak hours:
+
+<p align="center">
+  <img src="images/continuous_ppo_vs_rbc_arbitrage.png" alt="Continuous Beta-PPO vs RBC 48-hour Time-of-Use and CO2 battery arbitrage on Scenario 22" width="100%">
+</p>
+
+### Engineering Progression Across Continuous PPO Milestones
+
+Moving from a raw 4-action continuous formulation (`-26.53M €/year` due to unforced grid imbalance penalties) to physics-informed 2D control and scenario-calibrated differential rewards yielded steady, verifiable gains across 64 ablation runs:
+
+<p align="center">
+  <img src="images/continuous_ppo_ablation.png" alt="Continuous Beta-PPO engineering progression versus RBC baseline on Scenario 22" width="100%">
+</p>
+
+### Summary Comparison (Full-Year Evaluation, 8,759 Hourly Steps)
+
+| Controller | Action Space | Annual Cost (€) | Mean Hourly Cost (€/h) | Savings vs. RBC (€/year) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Rule-Based Controller (RBC)** | Heuristic Priority List | `44,142,821.01 €` | `5,039.71 €/h` | `0.00 €` (Baseline) |
+| **Discrete DQN** (Original TFG) | Discrete (12 priority lists) | `44,142,821.01 €` | `5,039.71 €/h` | `≈ 0.00 €` |
+| **Discrete PPO** (Original TFG) | Discrete (12 priority lists) | `44,142,821.01 €` | `5,039.71 €/h` | `0.00 €` |
+| **Continuous Beta-PPO (`Test 64`, No Reserve)** | Continuous 2D (`Beta`) | `44,050,405.34 €` | `5,029.16 €/h` | **`+92,415.67 €`** |
+| **Continuous Beta-PPO (`Test 63`, Best Model)** | **Continuous 2D (`Beta`)** | **`43,996,907.19 €`** | **`5,023.05 €/h`** | **`+145,913.82 €`** |
+
+<details>
+<summary><strong>View full milestone progression table (Tests 48–64 from <code>Experiments.md</code>)</strong></summary>
+
+<br>
+
+| Model / Milestone | Total Annual Cost (€) | Mean Hourly Cost (€/h) | Cost Savings vs. RBC (€/year) |
+| :--- | :---: | :---: | :---: |
+| **`Test 48`** — Raw 4-Action Continuous PPO | `70,673,246.05 €` | `8,068.64 €/h` | `-26,530,425.04 €` |
+| **`Test 53`** — Initial 4-Action `SlackBusWrapper` | `45,267,613.12 €` | `5,168.13 €/h` | `-1,124,792.11 €` |
+| **`Test 55`** — 2-Action `SlackBusWrapper` (Grid-Only) | `44,937,047.28 €` | `5,130.39 €/h` | `-794,226.27 €` |
+| **`Test 57`** — `BatteryModule.reset()` Fix + Mode Inference | `44,203,866.24 €` | `5,046.68 €/h` | `-61,045.23 €` |
+| **Rule-Based Controller (RBC Baseline)** | **`44,142,821.01 €`** | **`5,039.71 €/h`** | **`0.00 €` (Baseline)** |
+| **`Test 59`** — Solar Surplus Capture + TOU Arbitrage | `44,101,514.07 €` | `5,034.99 €/h` | **`+41,306.94 €`** |
+| **`Test 60`** — + Control Variate `subtract_baseline` | `44,051,334.62 €` | `5,029.27 €/h` | **`+91,486.39 €`** |
+| **`Test 61`** — + `StretchedBoundaryActionWrapper` ($\varepsilon = 0.05$) | `44,047,522.83 €` | `5,028.83 €/h` | **`+95,298.18 €`** |
+| **`Test 62`** — + Pre-Solar Reserve & Opportunity Cost | `44,000,013.75 €` | `5,023.41 €/h` | **`+142,807.26 €`** |
+| **`Test 63`** — + Dynamic Scenario Calibration (**Best Model**) | **`43,996,907.19 €`** | **`5,023.05 €/h`** | **`+145,913.82 €`** |
+| **`Test 64`** — Ablation: Without 58% Pre-Solar Reserve | `44,050,405.34 €` | `5,029.16 €/h` | **`+92,415.67 €`** |
+
+</details>
+
+---
+
+## :zap: Domain Background: Microgrid & PyMgrid <a id="microgrid-pymgrid"></a>
+
+A **microgrid** is a small-scale, localized energy system combining distributed renewable generation, energy storage, dispatchable generators, and loads, capable of operating in **grid-connected** or **island** mode. This project simulates microgrids using **PyMgrid**, an open-source Python simulator inheriting from **Gymnasium** designed for AI-based energy management research.
+
+<details>
+<summary><strong>Read full Microgrid &amp; PyMgrid overview (modes, modules, RL environments &amp; reward function)</strong></summary>
+
+<br>
+
+### :zap: Microgrid
+
+A microgrid is a small-scale, localized energy system designed to provide reliable power to a specific area, such as a university campus or an industrial complex. Its primary goal is to enhance efficiency, reliability, and reduce operational costs.
+
+A key feature of a microgrid is its ability to operate in two modes:
+
+* **Grid-Connected Mode:** It functions while connected to the main electrical grid, allowing it to import or export power as needed.
+* **Island Mode:** It can operate independently and disconnected from the main grid, which is crucial for maintaining power during outages.
+
+A microgrid consists of distributed generation sources (like renewable energy and/or generators), energy storage systems (such as batteries), the energy demand it needs to meet, and a control system that manages energy flow. The complexity of managing these components makes it a challenging optimization problem. It also includes the main utility grid (the general electrical network), with the capability to connect to or disconnect from it when required and working in the two modes established.
+
+---
+
+### :test_tube: Pymgrid
+
+**Pymgrid** is the main library used in this project to simulate the behavior of microgrids.
+It is an open-source simulator developed in Python, specifically designed for research in **Artificial Intelligence** applied to microgrid management.
+
+One of its key features is that it inherits from **Gymnasium (OpenAI)**, meaning it provides standardized environments that are directly compatible with **Reinforcement Learning (RL)** algorithms.
+
+#### Microgrid Modules
+
+Pymgrid allows modeling a microgrid by combining different modules, each representing a component of the system:
+
+* **RenewableModule** → Simulates uncontrollable renewable energy sources, such as photovoltaic production.
+* **BatteryModule** → Simulates batteries, a controllable module that can store (charge) or supply (discharge) energy.
+* **GensetModule** → Represents a diesel generator, a controllable energy source with associated production costs.
+* **GridModule** → Models the connection to the main power grid, allowing energy imports and exports at specific costs.
+* **LoadModule** → Simulates the energy demand that the microgrid must satisfy at each time step.
+
+#### Environments for RL Agents
+
+Pymgrid provides two types of environments to interact with RL agents, depending on the action space:
+
+* **DiscreteMicrogridEnv**
+  * The action space is **discrete**.
+  * Actions are represented as **priority lists** that define the order in which controllable modules (battery, grid, generator) are used to meet demand.
+* **ContinuousMicrogridEnv**
+  * The action space is **continuous**.
+  * Actions represent **percentages of charging or discharging** for each controllable module.
+
+#### Reward Function
+
+Reward calculation, a crucial element in RL, is based on the **economic costs of management**.
+At each time step, the reward is the **negative sum** of all incurred costs:
+
+* Energy import costs
+* CO₂ penalty costs
+* Costs of unmet demand
+* Costs of overgeneration
+* Cost of supply failure
+
+➡️ The goal of the RL agent is to **maximize the reward**, which is equivalent to **minimizing the total operational cost** of the microgrid.
+
+</details>
+
+---
+
+## :brain: Architecture & Methodology <a id="architecture"></a>
+
+```mermaid
+flowchart LR
+    S["Microgrid State<br/>(SoC, Net Load, 5h Forecast,<br/>Grid Tariff & CO2)"]
+    A["Continuous Beta-PPO<br/>LayerNorm + SiLU + Skip Connections<br/>Beta(alpha, beta) in [1, 31]"]
+    B["StretchedBoundaryActionWrapper<br/>Maps [0.05, 0.95] to [0.0, 1.0]"]
+    C["SlackBusWrapper (4D to 2D)<br/>Battery + Genset Control,<br/>Solar Capture & Analytical Grid Slack"]
+    E["ContinuousMicrogridEnv<br/>PyMgrid Scenario 22"]
+    R["SafeScaleReward<br/>Grid-Only Control Variate<br/>+ Opportunity Cost (lambda)"]
+
+    S --> A
+    A -- "2D Action [a_batt, a_gen]" --> B
+    B --> C
+    C -- "4D Physically Balanced Action" --> E
+    E -- "Next State" --> S
+    E -- "Raw Cost Reward" --> R
+    R -- "Shaped Reward (Training)" --> A
+```
 
 ### 1. Continuous Actor-Critic Architecture & Training Improvements
 
@@ -74,54 +233,44 @@ $$r_{\text{shaped}}(t) = \frac{r_{\text{env}}(t) + C_{\text{grid-only}}(t) - \la
 
 ---
 
-### 3. Comparative Results: Continuous PPO vs. RBC (Scenario 22)
+## :rocket: PyMgrid Simulator Profiling & Optimization <a id="simulator-optimization"></a>
 
-The table below summarizes the progression across key milestones in [`Experiments.md`](Experiments.md) over the full 1-year evaluation episode (`8,759` hourly steps) in Scenario 22:
+To make 1,000,000-step continuous PPO runs fast enough for rapid ablation studies (~25 minutes per 1M steps), `pymgrid`'s core execution loop was profiled with `cProfile` over 10,000 continuous steps and systematically optimized across **13 phases**, cutting simulator overhead by **80.2% (`5.05×` speedup)**:
 
-| Model / Milestone | Total Annual Cost (€) | Mean Hourly Cost (€/h) | Cost Savings vs. RBC (€/year) |
-| :--- | :---: | :---: | :---: |
-| **`Test 48` (Raw 4-Action Continuous PPO)** | `70,673,246.05 €` | `8,068.64 €/h` | `-26,530,425.04 €` |
-| **`Test 53` (Initial 4-Action `SlackBusWrapper`)** | `45,267,613.12 €` | `5,168.13 €/h` | `-1,124,792.11 €` |
-| **`Test 55` (2-Action `SlackBusWrapper` — Grid-Only)** | `44,937,047.28 €` | `5,130.39 €/h` | `-794,226.27 €` |
-| **`Test 57` (`BatteryModule.reset()` Fix + Mode Inference)** | `44,203,866.24 €` | `5,046.68 €/h` | `-61,045.23 €` |
-| **Rule-Based Controller (RBC Baseline)** | **`44,142,821.01 €`** | **`5,039.71 €/h`** | **`0.00 €` (Baseline)** |
-| **`Test 59` (Solar Surplus Capture + TOU Arbitrage)** | `44,101,514.07 €` | `5,034.99 €/h` | **`+41,306.94 €`** |
-| **`Test 60` (+ Control Variate `subtract_baseline`)** | `44,051,334.62 €` | `5,029.27 €/h` | **`+91,486.39 €`** |
-| **`Test 61` (+ `StretchedBoundaryActionWrapper`)** | `44,047,522.83 €` | `5,028.83 €/h` | **`+95,298.18 €`** |
-| **`Test 62` (+ Pre-Solar Reserve & Opportunity Cost)** | `44,000,013.75 €` | `5,023.41 €/h` | **`+142,807.26 €`** |
-| **`Test 63` (+ Dynamic Calibration — Best Model)** | **`43,996,907.19 €`** | **`5,023.05 €/h`** | **`+145,913.82 €`** |
-| **`Test 64` (Ablation: Without Pre-Solar Reserve)** | `44,050,405.34 €` | `5,029.16 €/h` | **`+92,415.67 €`** |
+<p align="center">
+  <img src="images/pymgrid_optimization_benchmark.png" alt="PyMgrid 13-phase optimization benchmark reducing 10,000 steps from 19.603s to 3.881s" width="100%">
+</p>
 
-> **Key Takeaway:** Unlike the myopic RBC—which immediately discharges the battery as soon as solar generation is no longer enough to cover demand—the continuous PPO agent (`Test 63`) learns to hold its stored energy during cheap off-peak afternoon hours and wait to discharge during high-tariff evening and high-CO₂ morning peak hours, breaking below the `44.00M €` annual cost barrier and reducing annual operational costs by **`145,913.82 €`** compared to the RBC (`95.62%` of the global 8,759-hour Perfect-Foresight Linear Programming Oracle).
+<details>
+<summary><strong>View full 13-phase optimization breakdown and <code>cProfile</code> benchmark script</strong></summary>
 
----
+<br>
 
-### 4. Performance Profiling & Simulator Optimization
-
-To make 1,000,000-timestep continuous PPO training runs fast enough for rapid experimentation (~25 minutes per 1M steps), we profiled and optimized `pymgrid`'s core execution loop over 10,000 continuous steps, reducing simulator overhead by **80.2%**: 
-
-### Benchmark Setup
-
-We used Python's built-in `cProfile` to trace the execution time. To ensure we are only measuring the computational overhead of the environment's core logic, all internal loggers were disabled before running the simulation. 
-
-Here is the profiling script used to generate the benchmarks:
+| Optimization Phase | Technical Change Description | Profiler Time | Improvement vs. Original |
+| :--- | :--- | :---: | :---: |
+| **0. Original Execution** | Out-of-the-box `pymgrid` with pandas, dynamic collection, and recursion. | `19.603 s` | Baseline (`0%`) |
+| **1. Pandas Bypass** | Rewrite `_get_obs` without `pd.Series`/`MultiIndex`, replace `is_list_like` with `hasattr`, disable loggers. | `9.248 s` | `-52.8%` |
+| **2. Dictionary Caching** | Inject `_cached_dict` in `__init__` to avoid dynamically grouping modules in `step` and `state_dict`. | `8.418 s` | `-57.1%` |
+| **3. List Caching** | Use C-native generators and cached lists for `compute_net_load`. | `7.448 s` | `-62.0%` |
+| **4. Global Dynamic Purge** | Remove `iterdict` and `iterlist` calls throughout normalization, horizons, and logs. | `7.229 s` | `-63.1%` |
+| **5. Recursion Blocking** | Refactor `state_dict` and `state` in `base_module.py` to avoid triple sensor reads per step. | `7.174 s` | `-63.4%` |
+| **6. Closure Suppression** | Eliminate nested closure `as_run_output_f` re-instantiated 10,000× in `microgrid.py`. | `6.993 s` | `-64.3%` |
+| **7. Direct State Access** | Call `_state_dict` directly in `base_module.py` `step` to skip redundant wrappers. | `6.961 s` | `-64.5%` |
+| **8. Analytical Slicing** | Replace Gymnasium's recursive `unflatten` with O(1) `_precompute_action_slices_analytically`. | `6.050 s` | `-69.1%` |
+| **9. Scalar Math Validation** | Replace `np.isclose` with Python C-native `math.isclose` in the energy balance loop. | `5.553 s` | `-71.7%` |
+| **10. Silent RL Mode** | Add architectural `activate_logs` flag to bypass string formatting and dict logging during RL steps. | `4.870 s` | `-75.1%` |
+| **11. Observation Bypass** | Propagate `compute_obs=False` across module hierarchy to avoid redundant normalization/packing. | `4.362 s` | `-77.7%` |
+| **12. Direct Array Extraction** | Bypass `Microgrid.state_dict()` via `get_normalized_obs_array()` for direct NumPy state extraction. | `4.255 s` | `-78.3%` |
+| **13. Space Architecture Bypass** | Move clip validation to `__init__` (fail-fast) and pre-cache action bounds & normalization ratios. | **`3.881 s`** | **`-80.2%`** |
 
 ```python
-import time
-import numpy as np
-import warnings
-import pandas as pd
 import cProfile
 import pstats
-
-# Note: Ensure pymgrid is imported correctly in your actual script
-# from pymgrid.envs import ContinuousMicrogridEnv 
+from pymgrid.envs import ContinuousMicrogridEnv
 
 env = ContinuousMicrogridEnv.from_scenario(microgrid_number=22)
-number_of_observations = env.observation_space
-number_of_actions = env.action_space
 
-# Optimization: disable the logs of all modules in the microgrid and the microgrid itself 
+# Disable internal loggers to isolate core simulator overhead
 for module_list in env.modules.iterlist():
     module_list._logger.log = lambda *args, **kwargs: None
 env._balance_logger.log = lambda *args, **kwargs: None
@@ -129,99 +278,74 @@ env._microgrid_logger.log = lambda *args, **kwargs: None
 
 profiler = cProfile.Profile()
 profiler.enable()
-
 obs, info = env.reset()
-
-for _ in range(10000):
-    action = env.action_space.sample()
-    obs, reward, terminated, truncated, info = env.step(action)
-
+for _ in range(10_000):
+    obs, reward, terminated, truncated, info = env.step(env.action_space.sample())
     if terminated or truncated:
         obs, info = env.reset()
-
 profiler.disable()
 
-stats = pstats.Stats(profiler)
-stats.sort_stats("cumtime")
-stats.print_stats(40)
+pstats.Stats(profiler).sort_stats("cumtime").print_stats(40)
 ```
 
-| Optimization Phase | Technical Change Description | Profiler Time | Improvement vs. Original |
-| :--- | :--- | :--- | :--- |
-| **0. Original Execution** | Out-of-the-box code with pandas, dynamic collection, and uncontrolled recursion. | 19.603 s | Baseline (0%) |
-| **1. Pandas Bypass** | Rewrite `_get_obs` to avoid creating `pd.Series` and `MultiIndex`. Replace `is_list_like` with `hasattr`. And disable logs.| 9.248 s | -52.8% |
-| **2. Dictionary Caching** | Injection of `_cached_dict` in `__init__` to avoid dynamically grouping modules in the `step` and `state_dict` methods. | 8.418 s | -57.1% |
-| **3. List Caching** | Use of Python C-native generators and cached lists for the `compute_net_load` mathematical function. | 7.448 s | -62.0% |
-| **4. Global Dynamic Purge** | Absolute removal of `iterdict` and `iterlist` calls throughout the library (normalization, horizons, logs, etc.). | 7.229 s | -63.1% |
-| **5. Recursion Blocking** | Refactoring of `state_dict` and `state` in `base_module.py` to avoid reading physical sensors 3 times per step. | 7.174 s | -63.4% |
-| **6. Closure Suppression** | Removal of the nested function (closure) `as_run_output_f` that was instantiated in memory 10,000 times in `microgrid.py`. | 6.993 s | -64.3% |
-| **7. Direct State Access** | Bypass wrappers (`self.state`, `to_normalized`) in `base_module.py`'s `step` method, calling `_state_dict` directly to prevent redundant dictionary/array creation. | 6.961 s | -64.5% |
-| **8. Analytical Slicing** | Replace Gymnasium's recursive `unflatten` with `_precompute_action_slices_analytically` to map and slice 1D NumPy arrays dynamically in O(1). | 6.050 s | -69.1% |
-| **9. Scalar Math Validation** | Replace NumPy's heavy array-based `np.isclose` with Python's C-native `math.isclose` for energy balance checks in the main execution loop. | 5.553 s | -71.7% |
-| **10. Silent RL Mode** | Implementation of an architectural `activate_logs` flag to systematically bypass all text formatting and dictionary updates during step execution. | 4.870 s | -75.1% |
-| **11. Observation Bypass** | Injection of `compute_obs=False` parameter across module hierarchy to skip redundant normalization and array packing during the execution step. | 4.362 s | -77.7% |
-| **12. Direct Array Extraction** | Bypass `Microgrid.state_dict()` via `get_normalized_obs_array()` to extract state matrices directly into memory without intermediate nested dictionaries. | 4.255 s | -78.3% |
-| **13. Space Architecture Bypass** | Move clip bound validation to `__init__` (Fail-Fast) and `_construct_space`. Pre-cache normalized and unnormalized module action lower/upper bound and normalization/denormalization ratios in `__init__`. | 3.881 s | -80.2% |
+</details>
 
-## :memo: About The Project <a id="about-the-project"></a>
+---
 
-This work corresponds to the **Final Degree Project (TFG)** in **Computer Engineering**. What is presented in this README is a summary of the thesis submitted for the project defense.
+## :file_folder: Quickstart & Repository Structure <a id="quickstart"></a>
 
-This project investigates the **optimization of a microgrid** using Reinforcement Learning (RL), focusing on **Deep Q-Network (DQN)** and **Proximal Policy Optimization (PPO)**, and comparing them against a **Rule-Based Controller (RBC)** baseline. It combines theoretical study of the trial-and-error RL paradigm with practical implementation in PyTorch, simulation using **Pymgrid** (built on Gymnasium), and automated hyperparameter search with **Ray Tune / Optuna**. The workflow covers learning the paradigm, mastering the key libraries, implementing and optimizing agents (including GPU support and further optimizations such as vectorization wherever possible in both algorithms), and validating them in discrete scenarios.
+### 1. Clone and Set Up the Environment
 
-Experiments show both agents learn sensible policies, yet they do **not consistently outperform** a well-designed RBC on operational cost in the tested scenarios. Recommended next steps include expanding hyperparameter searches, trying alternative algorithms or continuous-action formulations, and revising reward design to boost RL performance.
+```bash
+git clone https://github.com/AngelS017/TFG_RL_MicroGrid.git
+cd TFG_RL_MicroGrid
 
-</br>
+# Create and activate the Conda environment (Linux + CUDA)
+conda env create -f Microgrid_RL.yml
+conda activate Microgrid_test
+```
 
-## :file_folder: Folder Structure <a id="folder-structure"></a>
+> [!NOTE]
+> The continuous PPO cells in [`TFG_RL_MicroGrid.ipynb`](TFG_RL_MicroGrid.ipynb) run against the custom optimized `pymgrid` build (`Microgrid_optimizado` kernel), which adds `activate_logs=False` (see [Simulator Optimization](#simulator-optimization)) and configures `forecast_horizon = 5` on Scenario 22's `load`, `pv`, and `grid` modules (`43`-dim state space). If running against upstream `pymgrid==1.2.2` (`Microgrid_RL.yml`), remove `activate_logs=False` and set `forecast_horizon = 5` on those modules.
 
-    TFG_RL_MicroGrid
-    ├── TFG_RL_MicroGrid.ipynb
-    ├── utils.py
-    ├── Experiments.md
-    ├── Microgrid_RL.yml
-    ├── LICENSE
-    ├── README.md
-    │   
-    ├── dqn
-    │   ├── __init__.py
-    │   ├── replay_memory.py
-    │   └── dqn.py
-    │   
-    ├── ppo
-    │   ├── __init__.py
-    │   ├── envs_utils.py
-    │   ├── ppo_agents.py
-    │   ├── ppo_buffer.py
-    │   └── ppo.py
-    │
-    ├── logs_tensorflow
-    │   ├── dqn
-    │   │   ├── escenario_0
-    │   │   │   └── ...
-    │   │   └── escenario_22
-    │   │       └── ...
-    │   └── ppo
-    │       ├── escenario_0
-    │       │   └── ...
-    │       └── escenario_22
-    │           └── ...
-    │
-    ├── rbc_results
-    │   ├── microgrid_scenario_0.csv
-    │   ├── ...
-    │   └── microgrid_scenario_24.csv
-    │
-    ├── test_actions
-    │   └── ...
-    │
-    ├── train_logs
-    │   └── ...
-    │
-    └── images
-        └── ...
+### 2. Run Training & Evaluation
 
-</br>
+Launch Jupyter and open [`TFG_RL_MicroGrid.ipynb`](TFG_RL_MicroGrid.ipynb) to run:
+* **RBC baselines** across all 25 PyMgrid scenarios (`rbc_results/`).
+* **Hyperparameter tuning** with Ray Tune + Optuna (`ASHAScheduler`) for DQN and PPO.
+* **Best Continuous Beta-PPO (`Test 63`)** training (`1,000,000` timesteps) and deterministic evaluation (`action_dist.mode`) on Scenario 22.
+
+### Repository Structure
+
+```text
+TFG_RL_MicroGrid/
+├── dqn/                        # Custom PyTorch DQN + GPU Replay Buffer (FP16 AMP)
+│   ├── __init__.py
+│   ├── dqn.py
+│   └── replay_memory.py
+├── ppo/                        # Custom PyTorch Discrete & Continuous Beta-PPO
+│   ├── __init__.py
+│   ├── ppo.py                  # Training loop, JIT GAE, EMA VFN, torch.compile, test export
+│   ├── ppo_agents.py           # DiscreteAgent (Categorical) & ContinuousAgent (Beta + Skip)
+│   ├── ppo_buffer.py           # Vectorized rollout buffer
+│   └── envs_utils.py           # SlackBusWrapper, StretchedBoundaryActionWrapper, SafeScaleReward
+├── TFG_RL_MicroGrid.ipynb      # End-to-end experiments notebook (RBC, Ray Tune, DQN, PPO)
+├── utils.py                    # Microgrid helpers, validation, and energy/action plots
+├── Experiments.md              # Detailed log of all 64 continuous PPO ablation runs
+├── TFG_AngelSanz.pdf           # Original Computer Engineering Thesis (Spanish, PDF)
+├── TFG.docx                    # Original Thesis editable manuscript (Spanish, DOCX)
+├── images/                     # Arbitrage & benchmark figures, discrete TFG plots, logo
+├── rbc_results/                # Precomputed RBC trajectories for PyMgrid scenarios 0–24 (25 CSVs)
+├── test_actions/               # Exported continuous Beta-PPO evaluation actions (v55–v64, 10 CSVs)
+├── train_logs/                 # Exported discrete DQN & PPO training reward/loss CSVs (8 CSVs)
+├── logs_tensorflow/            # TensorBoard logs (dqn/ scenarios 0 & 22; ppo/ 64 continuous runs)
+├── Microgrid_RL.yml            # Conda environment specification
+├── CITATION.cff                # Machine-readable citation metadata
+├── LICENSE                     # MIT License
+└── README.md                   # Project documentation
+```
+
+---
 
 ## :computer: Test Environment <a id="test-environment"></a>
 
@@ -246,156 +370,75 @@ The project and algorithms were developed in a controlled environment with the f
 
 </br>
 
-## :brain: Implementation of DQN and PPO <a id="dqn-ppo"></a>
+---
 
-The reinforcement learning algorithms **Deep Q-Network (DQN)** and **Proximal Policy Optimization (PPO)** were implemented and adapted to the Pymgrid environments.  
-To improve training efficiency and scalability, several optimizations were applied:
+## :mag_right: Original Discrete TFG Study (Scenarios 0 & 22) <a id="discrete-tfg-study"></a>
 
-- **GPU Acceleration**: Both algorithms were executed on NVIDIA GPUs to significantly reduce training time compared to CPU execution.  
-- **Mixed Precision Training**: By using FP16 precision (mixed precision), memory consumption was reduced and throughput was improved while maintaining stable convergence.  
-- **Vectorization**: Environments were vectorized to enable parallel rollouts, allowing the agents to collect more experience per unit of time and improve sample efficiency.  
+Out of the **25 benchmark scenarios** provided by PyMgrid, the original thesis ([`TFG_AngelSanz.pdf`](TFG_AngelSanz.pdf)) focused on **Scenario 0** (small scale, no genset) and **Scenario 22** (industrial scale with genset, battery, PV, and grid):
 
-These optimizations allowed faster experimentation and better use of computational resources, making large-scale hyperparameter searches feasible within limited time and hardware budgets.
+| Scenario ID | Avg Load (kW) | Avg PV (kW) | Battery Capacity (kWh) | Genset Range (kW) | Grid Import / Export Limit (kW) |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **0** | `483.87` | `160.37` | `290.40 – 1,452.00` | — | `1,920.00 / 1,920.00` |
+| **22** | `58,584.64` | `18,478.25` | `58,584.80 – 292,924.00` | `4,465.15 – 80,372.70` | `160,744.00 / 160,744.00` |
 
-</br>
+### Discrete Priority-List Results (DQN & PPO vs. RBC)
 
-## :zap: Microgrid <a id="microgrid"></a>
+| Scenario | RBC Total Cost (€) | Discrete DQN (€) | DQN vs. RBC | Discrete PPO (€) | PPO vs. RBC |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **0** | `956,059.66 €` (`109.15 €/h`) | `956,130.50 €` | `-70.88 €` (`-0.007%`) | `956,060.00 €` | `-0.34 €` (`≈ 0%`) |
+| **22** | `44,142,821.01 €` (`5,039.71 €/h`) | `44,142,821.01 €` | `≈ 0 €` (`≈ 0%`) | `44,142,821.01 €` | `0 €` (`0%`) |
 
-A microgrid is a small-scale, localized energy system designed to provide reliable power to a specific area, such as a university campus or an industrial complex. Its primary goal is to enhance efficiency, reliability, and reduce operational costs.
+**Key Finding from the Discrete Phase:** In `DiscreteMicrogridEnv`, actions are fixed priority lists that mirror the RBC's dispatch order. Both DQN and PPO reliably converged to the exact same static priority list as the RBC—confirming implementation correctness, while revealing that beating the RBC requires **continuous partial-dispatch control**, **physical balance enforcement**, and **arbitrage-aware reward shaping** (the exact breakthroughs later validated in the continuous Beta-PPO phase).
 
-A key feature of a microgrid is its ability to operate in two modes:
+<details>
+<summary><strong>View original discrete Scenario 22 dispatch plots (Discrete PPO vs. RBC)</strong></summary>
 
-* **Grid-Connected Mode:** It functions while connected to the main electrical grid, allowing it to import or export power as needed.
+<br>
 
-* **Island Mode:** It can operate independently and disconnected from the main grid, which is crucial for maintaining power during outages.
+Both controllers produce identical energy dispatch flows in `DiscreteMicrogridEnv` because discrete PPO converges to the RBC priority list (`Action 6`):
 
-A microgrid consists of distributed generation sources (like renewable energy and/or generators), energy storage systems (such as batteries), the energy demand it needs to meet, and a control system that manages energy flow. The complexity of managing these components makes it a challenging optimization problem. It also includes the main utility grid (the general electrical network), with the capability to connect to or disconnect from it when required and working in the two modes established.
+| Discrete PPO (Scenario 22) | Rule-Based Controller (Scenario 22) |
+| :---: | :---: |
+| ![Discrete PPO Energy Flow](images/PPO_Energy_Escenario_22.png) | ![RBC Energy Flow](images/RBC_Energy_Escenario_22.png) |
 
-</br>
-
-## :test_tube: Pymgrid <a id="pymgrid"></a>
-
-**Pymgrid** is the main library used in this project to simulate the behavior of microgrids.  
-It is an open-source simulator developed in Python, specifically designed for research in **Artificial Intelligence** applied to microgrid management.  
-
-One of its key features is that it inherits from **Gymnasium (OpenAI)**, meaning it provides standardized environments that are directly compatible with **Reinforcement Learning (RL)** algorithms.  
+</details>
 
 ---
 
-### Microgrid Modules
+## :compass: Limitations & Future Work <a id="future-work"></a>
 
-Pymgrid allows modeling a microgrid by combining different modules, each representing a component of the system:
-
-- **RenewableModule** → Simulates uncontrollable renewable energy sources, such as photovoltaic production.  
-- **BatteryModule** → Simulates batteries, a controllable module that can store (charge) or supply (discharge) energy.  
-- **GensetModule** → Represents a diesel generator, a controllable energy source with associated production costs.  
-- **GridModule** → Models the connection to the main power grid, allowing energy imports and exports at specific costs.  
-- **LoadModule** → Simulates the energy demand that the microgrid must satisfy at each time step.  
+* **Multi-Seed & Cross-Scenario Generalization:** Continuous Beta-PPO results are currently reported on Scenario 22 with a fixed seed (`seed = 1234`). Next steps include multi-seed evaluation (mean ± std across 5+ seeds) and benchmarking across additional PyMgrid scenarios.
+* **Standalone Packaging & Patched Simulator Release:** Extracting the 13 `pymgrid` core optimizations into a clean installable fork/patch and adding CLI entrypoints (`train.py` / `evaluate.py`) with automated unit tests.
+* **Richer Physical & Temporal Modeling:** Incorporating sequence-aware policies (GRU/LSTM or Temporal Transformers), stochastic PV/load forecast uncertainty, battery degradation curves, and hybrid DRL + optimization / decision-tree approaches.
 
 ---
-
-### Environments for RL Agents
-
-Pymgrid provides two types of environments to interact with RL agents, depending on the action space:
-
-- **DiscreteMicrogridEnv**  
-  - The action space is **discrete**.  
-  - Actions are represented as **priority lists** that define the order in which controllable modules (battery, grid, generator) are used to meet demand.  
-
-- **ContinuousMicrogridEnv**  
-  - The action space is **continuous**.  
-  - Actions represent **percentages of charging or discharging** for each controllable module.  
-
----
-
-### Reward Function
-
-Reward calculation, a crucial element in RL, is based on the **economic costs of management**.  
-At each time step, the reward is the **negative sum** of all incurred costs:
-
-- Energy import costs
-- CO₂ penalty costs  
-- Costs of unmet demand  
-- Costs of overgeneration
-- Cost of supply failure
-
-➡️ The goal of the RL agent is to **maximize the reward**, which is equivalent to **minimizing the total operational cost** of the microgrid.
-
----
-
-Out of the **25 possible scenarios** provided by **Pymgrid**, in this work we focus exclusively on scenarios **0** and **22** for training and analysis of the RL agents.  
-
-| ID | Avg Load  | Avg PV   | Max Battery | Min Battery | Max Genset | Min Genset | Max Grid Import | Max Grid Export |
-|----|-----------|----------|-------------|-------------|------------|------------|-----------------|-----------------|
-| 0  | 483.87    | 160.37   | 1452.00     | 290.40      | -          | -          | 1920.00         | 1920.00         |
-| 22 | 58584.64  | 18478.25 | 292924.00   | 58584.80    | 80372.70   | 4465.15    | 160744.00       | 160744.00       |
-
-</br>
-
-## :mag_right: Results and Discussion <a id="results-and-discussion"></a>
-
-### Experimental setup
-The experiments were run using the **discrete** Pymgrid environments to prioritize reproducibility and control compute cost. Each experiment followed the same pipeline: (1) scenario definition, (2) automated hyperparameter search (Ray Tune + Optuna with ASHA), and (3) evaluation of the best learned policy versus a rule-based controller (RBC). Training budgets and search spaces are described in the project report.
-
-### Key results
-
-#### Comparative results: DQN vs RBC
-
-| Scenario   | Rule Based Control (RBC)     | DQN                            | Improvement (%) | Cost Benefit (€) |
-|------------|------------------------------|--------------------------------|-----------------|------------------|
-| **0**      | Total cost: 956,059.6622     | Total cost: 956,130.4997       | -0.007413 %     | -70.88 €         |
-|            | Mean cost: 109.15            | Mean cost: 109.1597            |                 |                  |
-| **22**     | Total cost: 44,142,821.0118  | Total cost: 44,142,821.0118    | ≈ 0 %           | ≈ 0 €            |
-|            | Mean cost: 5,039.71          | Mean cost: 5,039.7101          |                 |                  |
-
-
-#### Comparative results: PPO vs RBC
-
-
-| Scenario   | Rule Based Control (RBC)     | PPO                            | Improvement (%) | Cost Benefit (€) |
-|------------|------------------------------|--------------------------------|-----------------|------------------|
-| **0**      | Total cost: 956,059.6622     | Total cost: 956,130.4997       | ≈ 0 %           | -0.34 €          |
-|            | Mean cost: 109.15            | Mean cost: 109.15              |                 |                  |
-| **22**     | Total cost: 44,142,821.0118  | Total cost: 44,142,821.0118    |   0 %           |  0 €             |
-|            | Mean cost: 5,039.71          | Mean cost: 5,039.71            |                 |                  |
-
-
-### Discussion / interpretation
-1. **Learned policies mirror RBC behavior.** In multiple experiments the most frequently selected actions by RL agents matched the RBC’s priority list. That explains the parity in economic performance: the rule-based logic is already close to a locally optimal policy for the tested scenarios. This can be verified by comparing the energy flow graphs in the memory of the RBC algorithm with those of the DQN and PPO algorithms.
-
-2. **Action space and problem formulation limit improvement.** When the discrete action set and reward design strongly reflect the RBC logic, agents tend to learn equivalent strategies rather than superior alternatives.
-
-3. **Temporal dependencies may be underexploited.** Microgrids exhibit strong temporal dynamics. Using feed-forward approximators can miss useful temporal patterns — recurrent architectures (LSTM/GRU) or sequence-aware input representations may capture more long-term structure.
-
-4. **Search depth and compute budget.** The explored hyperparameter ranges and training budgets were limited by available compute. Wider or longer searches might uncover configurations that outperform RBC.
-
-### Limitations & recommended next steps
-**Limitations**
-- Experiments limited to discrete environments and a small set of scenarios.  
-- Compute constraints limited the depth of hyperparameter search and training length.
-
-**Recommendations**
-1. **Try sequence models (LSTM/GRU):** in the policy/Q network to capture temporal dependencies.
-
-2. **Expand hyperparameter search and increase training timesteps** 
-
-3. **Experiment with hybrid approaches:** Experiment with **hybrid approaches**. The selected algorithms (DQN/PPO) may not be the most suitable for this specific problem. The original **Pymgrid paper** suggests that to achieve superior performance over the Rule-Based Control (RBC) method, a hybrid algorithm combining **Q-Learning with Decision Trees** was used. Exploring a similar combination (e.g., **DQN or PPO with a Decision Tree**) could be highly beneficial, as it would leverage the feature-learning capabilities of DRL with the explicit decision-making structure of a tree-based model.
-
-</br>
 
 ## :bulb: Conclusion <a id="conclusion"></a>
-For the tested scenarios and settings, **DQN and PPO did not produce economically significant improvements over the rule-based controller**: learned policies converged to behaviors similar to the RBC and produced comparable costs. To obtain practical improvements, future work should explore temporal architectures, broader hyperparameter searches, and combination of diferent arquitectures (hybrid approache) to improve performance.
 
-</br>
+This project demonstrates the complete arc from **fundamental RL reproduction to outperforming an industrial energy controller**:
+1. In the **discrete priority-list setting**, custom GPU-accelerated PyTorch DQN and PPO successfully matched the industrial RBC baseline on Scenarios 0 and 22, exposing the structural ceiling of discrete priority-list formulations.
+2. In the **continuous control setting**, combining a bounded **$\text{Beta}(\alpha, \beta)$ policy**, **physics-informed Slack Bus & boundary wrappers**, **control-variate reward shaping**, and a **5.05× faster `pymgrid` simulator** unlocked genuine Time-of-Use and CO₂ battery arbitrage—saving **`+145,913.82 €/year`** over the RBC on Scenario 22 (`95.62%` of the Perfect-Foresight LP Oracle).
 
-## :link: References <a id="references"></a>
+---
 
-Mnih, V., Kavukcuoglu, K., Silver, D., Graves, A., Antonoglou, I., Wierstra, D., & Riedmiller,M.(2013).Playing atari with deep reinforcement learning. https://doi.org/10.48550/arXiv.1312.5602
+## :link: Citation & References <a id="citation"></a>
 
-Mnih, V., Kavukcuoglu, K., Silver, D., Rusu, A. A., Veness, J., Bellemare, M. G., Graves, A., Riedmiller, M., Fidjeland, A. K., Ostrovski, G., Petersen, S., Beattie, C., Sadik, A., 60 Antonoglou, I., King, H., Kumaran, D., Wierstra, D., Legg, S., & Hassabis, D. (2015). Human-level control through deep reinforcement learning. Nature, 518(7540), 529–533. https://doi.org/10.1038/nature14236
+If you use this repository, wrappers, or benchmarks in your research, please cite it via GitHub's **"Cite this repository"** button or the BibTeX entry below:
 
-Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). Proximal Policy Optimization Algorithms. arXiv. https://doi.org/10.48550/arXiv.1707.06347
+```bibtex
+@misc{sanzgutierrez2026tfgrlmicrogrid,
+  author       = {Sanz Guti{\'e}rrez, {\'A}ngel},
+  title        = {Microgrid Energy Management with Deep Reinforcement Learning: DQN and Continuous Beta-PPO vs. Rule-Based Control},
+  year         = {2026},
+  publisher    = {GitHub},
+  howpublished = {\url{https://github.com/AngelS017/TFG_RL_MicroGrid}}
+}
+```
 
-“The 37 Implementation Details of Proximal Policy Optimization,” ICLR Blog Track (implementation checklist), Mar. 2022. [Online]. Available: https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/
+### References
 
-Henri, G., Levent, T., Halev, A., Alami, R., & Cordier, P. (2020).pymgrid: An Open-Source Python Microgrid Simulator for Applied Artificial Intelligence Research. https://arxiv.org/abs/2011.08004
+1. Mnih, V., Kavukcuoglu, K., Silver, D., Graves, A., Antonoglou, I., Wierstra, D., & Riedmiller, M. (2013). *Playing Atari with Deep Reinforcement Learning*. arXiv:1312.5602. https://doi.org/10.48550/arXiv.1312.5602
+2. Mnih, V., Kavukcuoglu, K., Silver, D., Rusu, A. A., Veness, J., Bellemare, M. G., Graves, A., Riedmiller, M., Fidjeland, A. K., Ostrovski, G., Petersen, S., Beattie, C., Sadik, A., Antonoglou, I., King, H., Kumaran, D., Wierstra, D., Legg, S., & Hassabis, D. (2015). *Human-level control through deep reinforcement learning*. Nature, 518(7540), 529–533. https://doi.org/10.1038/nature14236
+3. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). *Proximal Policy Optimization Algorithms*. arXiv:1707.06347. https://doi.org/10.48550/arXiv.1707.06347
+4. Huang, S., Dossa, R. F. J., Raffin, A., Kanervisto, A., & Wang, W. (2022). *The 37 Implementation Details of Proximal Policy Optimization*. ICLR Blog Track. https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/
+5. Henri, G., Levent, T., Halev, A., Alami, R., & Cordier, P. (2020). *pymgrid: An Open-Source Python Microgrid Simulator for Applied Artificial Intelligence Research*. arXiv:2011.08004. https://arxiv.org/abs/2011.08004

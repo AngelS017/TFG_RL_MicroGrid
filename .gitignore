@@ -2,13 +2,48 @@
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Testing, linting & type-checking caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
 
-# Environments
+# Virtual environments & secrets
 .env
-.venv
+.venv/
 env/
 venv/
 
+# Training logs, hyperparameter studies & model checkpoints
+logs_tensorflow/
+ray_tune_logs/
+runs/
+wandb/
+*.tfevents*
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+
+# Large generated simulation/evaluation CSV exports & Word drafts
+rbc_results/*.csv
+test_actions/*.csv
+*.docx
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -366,11 +366,13 @@ def plot_energy_used(microgrid_results, ini, end):
 def plot_action_taken(microgrid_results, ini, end):
     """
     Plot the actions taken by the agent in a microgrid simulation over a slice of timesteps.
+    Supports both discrete environments (`('action', 0)`) and continuous environments (`'converted_action'`).
 
     Parameters
     ----------
     microgrid_results : dataframe-like
-        The results object returned by the microgrid simulation containing an `('action', 0)` column.
+        The results object returned by the microgrid simulation containing either an
+        `('action', 0)` column (discrete) or `'converted_action'` columns (continuous).
     ini : int
         Start row index (inclusive) for the time window to plot.
     end : int
@@ -388,27 +390,38 @@ def plot_action_taken(microgrid_results, ini, end):
     date_1 = base_date + timedelta(days=start_day - 1)
     date_2 = base_date + timedelta(days=end_day - 1)
 
-    dataframe_actions = microgrid_results[ini:end].reset_index()
-    plt.figure(figsize=(12, 3))
+    top_cols = microgrid_results.columns.get_level_values(0)
+    dataframe_actions = microgrid_results[ini:end].reset_index(drop=True)
+    plt.figure(figsize=(12, 3.5))
 
-    plt.scatter(dataframe_actions.index, dataframe_actions['action', 0], marker='o', color='blue')
+    if 'action' in top_cols:
+        plt.scatter(dataframe_actions.index, dataframe_actions['action', 0], marker='o', color='blue', label='Discrete Action')
+        plt.vlines(
+            dataframe_actions.index,
+            ymin=min(dataframe_actions['action', 0]),
+            ymax=max(dataframe_actions['action', 0]),
+            color='lightgray', linestyle='dotted', zorder=-1
+        )
+        plt.ylim([-0.2, 11.2])
+        plt.yticks(np.arange(0, 12, 1))
+        plt.ylabel('Action')
+    elif 'converted_action' in top_cols:
+        conv_df = dataframe_actions['converted_action']
+        if isinstance(conv_df.columns, pd.MultiIndex):
+            conv_df = conv_df.droplevel(0, axis=1)
+        for col in conv_df.columns:
+            plt.plot(conv_df.index, conv_df[col], marker='o', markersize=3.5, linewidth=1.5, label=str(col))
+        plt.ylim([-0.05, 1.05])
+        plt.grid(True, linestyle='dotted', alpha=0.7)
+        plt.ylabel('Normalized Action')
+    else:
+        raise KeyError("No 'action' or 'converted_action' columns found in microgrid_results.")
 
-    plt.vlines(
-        dataframe_actions.index,
-        ymin=min(dataframe_actions['action', 0]),
-        ymax=max(dataframe_actions['action', 0]),
-        color='lightgray', linestyle='dotted', zorder=-1
-    )
-
-    plt.ylim([-0.2, 11.2])
-    plt.yticks(np.arange(0, 12, 1))
     plt.xlabel('Hours')
-    plt.ylabel('Action')
-
     plt.legend(loc='upper right', bbox_to_anchor=(1.25, 1))
     plt.title(
         f"Actions Taken in the System from {date_1.day} {date_1.strftime('%B')} to {date_2.day} {date_2.strftime('%B')}"
     )
-
+    plt.tight_layout()
     plt.show()
 

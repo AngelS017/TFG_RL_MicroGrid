@@ -215,4 +215,3 @@ dependencies:
       - widgetsnbextension==4.0.13
       - wrapt==1.16.0
       - yarl==1.20.0
-prefix: /home/angel/anaconda3/envs/Microgrid_test

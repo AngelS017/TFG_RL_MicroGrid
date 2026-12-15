@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+title: "Microgrid Energy Management with Deep Reinforcement Learning"
+message: "If you use this software, wrappers, or benchmarks in your research, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: "Sanz Gutiérrez"
+    given-names: "Ángel"
+repository-code: "https://github.com/AngelS017/TFG_RL_MicroGrid"
+url: "https://github.com/AngelS017/TFG_RL_MicroGrid"
+abstract: >-
+  Custom PyTorch Deep Q-Network (DQN) and Discrete/Continuous Beta-PPO framework
+  for microgrid energy management in PyMgrid, featuring physics-informed Gymnasium
+  wrappers (SlackBusWrapper, StretchedBoundaryActionWrapper, SafeScaleReward) and
+  core simulator profiling optimizations achieving a 5.05x speedup and +145,913.82 EUR/year
+  cost savings over the industrial Rule-Based Controller (RBC) baseline on Scenario 22.
+keywords:
+  - reinforcement-learning
+  - ppo
+  - dqn
+  - microgrid
+  - energy-management
+  - smart-grid
+  - pytorch
+  - pymgrid
+  - gymnasium
+  - continuous-control
+license: MIT
+date-released: "2026-11-22"
