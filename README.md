@@ -41,19 +41,19 @@
 
 ## :memo: Overview <a id="overview"></a>
 
-This repository presents a from-scratch **Deep Reinforcement Learning (DRL)** framework in PyTorch for optimal **Microgrid Energy Management** using [PyMgrid](https://github.com/Total-RD/pymgrid).
+This repository presents a custom **Deep Reinforcement Learning (DRL)** framework in PyTorch for optimal **Microgrid Energy Management** using [PyMgrid](https://github.com/Total-RD/pymgrid).
 
-Originally developed as a **Computer Engineering Final Degree Project (TFG)** comparing custom **DQN** and **PPO** implementations against PyMgrid's industrial **Rule-Based Controller (RBC)** on discrete priority-list environments, the project was subsequently extended to **continuous control (`ContinuousMicrogridEnv`)**. By combining a **state-dependent $\text{Beta}(\alpha, \beta)$ policy**, **physics-informed Gymnasium wrappers**, **differential reward shaping**, and **13 core simulator optimizations**, the continuous PPO agent decisively **outperforms the industrial RBC baseline** on Scenario 22.
+Originally developed as a **Computer Engineering Final Degree Project (TFG)** comparing custom **DQN** and **PPO** implementations against PyMgrid's industrial **Rule-Based Controller (RBC)** on discrete priority list environments, the project was subsequently extended to **continuous control (`ContinuousMicrogridEnv`)**. By combining a **state dependent $\text{Beta}(\alpha, \beta)$ policy**, **physics based Gymnasium wrappers**, **differential reward shaping**, and **13 core simulator optimizations**, the continuous PPO agent decisively **outperforms the industrial RBC baseline** on Scenario 22.
 
 ### Highlights at a Glance
 
 | Metric | Result | Context |
 | :--- | :--- | :--- |
 | **Annual Cost Savings vs. RBC** | **`+145,913.82 €/year`** | `43.997M €` (`Test 63`) vs. `44.143M €` (RBC) on Scenario 22 (`8,759` hourly steps) |
-| **Proximity to Global Optimum** | **`95.62%` of LP Oracle** | Evaluated against the global 8,759-hour Perfect-Foresight Linear Programming Oracle |
+| **Proximity to Global Optimum** | **`95.62%` of LP Oracle** | Evaluated against the global 8,759-hour Perfect Foresight Linear Programming Oracle |
 | **Simulator Throughput Gain** | **`5.05×` faster (`-80.2%`)** | `19.603 s → 3.881 s` per 10,000 continuous steps across 13 `cProfile` phases |
 | **Systematic Ablations** | **`64` documented runs** | Full hyperparameter and architecture progression logged in [`Experiments.md`](Experiments.md) |
-| **RL Codebase** | **Pure PyTorch (No SB3)** | CleanRL-style DQN & Discrete/Continuous PPO with FP16 AMP, `torch.compile`, and JIT GAE |
+| **RL Codebase** | **Pure PyTorch (No SB3)** | Modular DQN & Discrete/Continuous PPO with FP16 AMP, `torch.compile`, and JIT GAE |
 
 ---
 
@@ -61,21 +61,37 @@ Originally developed as a **Computer Engineering Final Degree Project (TFG)** co
 
 ### Learned Time-of-Use & CO₂ Arbitrage: Continuous Beta-PPO vs. RBC
 
-Unlike the myopic RBC—which discharges stored battery energy as soon as solar generation falls short of demand—**Continuous Beta-PPO (`Test 63`)** holds its battery state of charge flat through cheap off-peak afternoon tariffs (`0.08 €/kWh`), preserves a pre-solar overnight reserve, and strategically discharges during expensive evening and high-CO₂ morning peak hours:
+Unlike the myopic RBC, which discharges stored battery energy as soon as solar generation falls short of demand, **Continuous Beta-PPO (`Test 63`)** holds its battery state of charge flat through cheap off-peak afternoon tariffs (`0.08 €/kWh`), preserves a pre-solar overnight reserve, and strategically discharges during expensive evening and high CO₂ morning peak hours:
 
 <p align="center">
   <img src="images/continuous_ppo_vs_rbc_arbitrage.png" alt="Continuous Beta-PPO vs RBC 48-hour Time-of-Use and CO2 battery arbitrage on Scenario 22" width="100%">
 </p>
 
+### Hourly Energy Supply Mix by Source
+
+Across the same 48-hour equal SoC window, both controllers meet the exact same **`2,534 MWh` demand** using identical total energy per source (`1,099 MWh` direct solar PV, `341 MWh` battery discharge, `1,094 MWh` grid import, `0 MWh` diesel genset, and `415 MWh` solar surplus stored in the battery). The difference lies entirely in **dispatch timing**: **Beta-PPO (`Test 63`)** shifts battery discharge blocks out of the cheap `14:00–16:00` afternoon valley into the expensive `05:00–08:00` morning peaks:
+
+<p align="center">
+  <img src="images/continuous_ppo_vs_rbc_energy_mix.png" alt="Hourly energy supply mix by source comparing Continuous Beta-PPO and RBC on Scenario 22" width="100%">
+</p>
+
+### Hourly Management Cost Breakdown by Module
+
+Decomposing the exact hourly cost across the same 48-hour equal SoC window reveals how **Beta-PPO (`Test 63`)** achieves **`+3,440 €` in savings** (`146,782 €` vs. `150,222 €` for RBC) with **identical battery wear (`15,060 €`)** and **zero diesel usage (`0 €`)**: shaving the RBC's `05:00–08:00` morning spikes cuts both **grid electricity tariff costs (`+1,825 €`)** and **CO₂ emissions penalties (`+1,615 €`)**:
+
+<p align="center">
+  <img src="images/continuous_ppo_vs_rbc_hourly_cost.png" alt="Hourly management cost breakdown by module comparing Continuous Beta-PPO and RBC on Scenario 22" width="100%">
+</p>
+
 ### Engineering Progression Across Continuous PPO Milestones
 
-Moving from a raw 4-action continuous formulation (`-26.53M €/year` due to unforced grid imbalance penalties) to physics-informed 2D control and scenario-calibrated differential rewards yielded steady, verifiable gains across 64 ablation runs:
+Moving from a raw 4-action continuous formulation (`-26.53M €/year` due to unforced grid imbalance penalties) to physics based 2D control and differential rewards calibrated per scenario yielded steady, verifiable gains across 64 ablation runs:
 
 <p align="center">
   <img src="images/continuous_ppo_ablation.png" alt="Continuous Beta-PPO engineering progression versus RBC baseline on Scenario 22" width="100%">
 </p>
 
-### Summary Comparison (Full-Year Evaluation, 8,759 Hourly Steps)
+### Summary Comparison (Full Year Evaluation, 8,759 Hourly Steps)
 
 | Controller | Action Space | Annual Cost (€) | Mean Hourly Cost (€/h) | Savings vs. RBC (€/year) |
 | :--- | :---: | :---: | :---: | :---: |
@@ -94,7 +110,7 @@ Moving from a raw 4-action continuous formulation (`-26.53M €/year` due to unf
 | :--- | :---: | :---: | :---: |
 | **`Test 48`** — Raw 4-Action Continuous PPO | `70,673,246.05 €` | `8,068.64 €/h` | `-26,530,425.04 €` |
 | **`Test 53`** — Initial 4-Action `SlackBusWrapper` | `45,267,613.12 €` | `5,168.13 €/h` | `-1,124,792.11 €` |
-| **`Test 55`** — 2-Action `SlackBusWrapper` (Grid-Only) | `44,937,047.28 €` | `5,130.39 €/h` | `-794,226.27 €` |
+| **`Test 55`** — 2-Action `SlackBusWrapper` (Grid Only) | `44,937,047.28 €` | `5,130.39 €/h` | `-794,226.27 €` |
 | **`Test 57`** — `BatteryModule.reset()` Fix + Mode Inference | `44,203,866.24 €` | `5,046.68 €/h` | `-61,045.23 €` |
 | **Rule-Based Controller (RBC Baseline)** | **`44,142,821.01 €`** | **`5,039.71 €/h`** | **`0.00 €` (Baseline)** |
 | **`Test 59`** — Solar Surplus Capture + TOU Arbitrage | `44,101,514.07 €` | `5,034.99 €/h` | **`+41,306.94 €`** |
@@ -110,7 +126,7 @@ Moving from a raw 4-action continuous formulation (`-26.53M €/year` due to unf
 
 ## :zap: Domain Background: Microgrid & PyMgrid <a id="microgrid-pymgrid"></a>
 
-A **microgrid** is a small-scale, localized energy system combining distributed renewable generation, energy storage, dispatchable generators, and loads, capable of operating in **grid-connected** or **island** mode. This project simulates microgrids using **PyMgrid**, an open-source Python simulator inheriting from **Gymnasium** designed for AI-based energy management research.
+A **microgrid** is a small-scale, localized energy system combining distributed renewable generation, energy storage, dispatchable generators, and loads, capable of operating in **grid-connected** or **island** mode. This project simulates microgrids using **PyMgrid**, an open-source Python simulator inheriting from **Gymnasium** designed for AI energy management research.
 
 <details>
 <summary><strong>Read full Microgrid &amp; PyMgrid overview (modes, modules, RL environments &amp; reward function)</strong></summary>
@@ -197,35 +213,35 @@ flowchart LR
 
 ### 1. Continuous Actor-Critic Architecture & Training Improvements
 
-To handle continuous bounded actions in $[0, 1]^d$ and the non-stationary economic scale of microgrid returns, the PPO implementation ([`ppo/`](ppo)) was redesigned across 64 systematic ablation experiments (documented in [`Experiments.md`](Experiments.md)):
+To handle continuous bounded actions in $[0, 1]^d$ and the nonstationary economic scale of microgrid returns, the PPO implementation ([`ppo/`](ppo)) was redesigned across 64 systematic ablation experiments (documented in [`Experiments.md`](Experiments.md)):
 
-* **State-Dependent Beta Policy Distribution ($\text{Beta}(\alpha, \beta)$):**
-  * Instead of an unbounded Gaussian distribution (which suffers from boundary clipping bias when actions are clamped to $[0, 1]$), the Actor parameterizes a state-dependent **Beta distribution** natively supported on $[0, 1]$.
+* **State Dependent Beta Policy Distribution ($\text{Beta}(\alpha, \beta)$):**
+  * Instead of an unbounded Gaussian distribution (which suffers from boundary clipping bias when actions are clamped to $[0, 1]$), the Actor parameterizes a state dependent **Beta distribution** natively supported on $[0, 1]$.
   * Both concentration heads ($\alpha$ and $\beta$) are bounded to $[1.0, 31.0]$ via Sigmoid scaling ($\alpha, \beta = 30.0 \cdot \sigma(x) + 1.0$), preventing U-shaped bimodal singularities ($\alpha, \beta < 1$) while allowing sharp unimodal or J-shaped densities at the boundaries.
-  * During deterministic test evaluation (`predict_test`), the agent selects the **mode** of the Beta distribution (`action_dist.mode`) rather than the mean, eliminating the inward mean-pulling bias of asymmetric Beta distributions near `0.0` and `1.0`.
+  * During deterministic test evaluation (`predict_test`), the agent selects the **mode** of the Beta distribution (`action_dist.mode`) rather than the mean, eliminating the inward bias toward the mean of asymmetric Beta distributions near `0.0` and `1.0`.
 * **Modernized Network Architecture (`LayerNorm` + `SiLU` + Input Skip Connections):**
   * Replaced standard `Tanh` activations and orthogonal hidden initialization with **Kaiming Normal initialization**, **`LayerNorm`**, and **`SiLU` (Swish)** activations to prevent activation saturation.
-  * Added **normalized input skip connections** (`LayerNorm(x)` concatenated directly with the deep latent features before the output linear heads in both Actor and Critic), allowing the networks to preserve sharp linear decision thresholds on raw observations (such as grid tariffs, $\text{SoC}$, and net load) alongside non-linear temporal features.
+  * Added **normalized input skip connections** (`LayerNorm(x)` concatenated directly with the deep latent features before the output linear heads in both Actor and Critic), allowing the networks to preserve sharp linear decision thresholds on raw observations (such as grid tariffs, $\text{SoC}$, and net load) alongside nonlinear temporal features.
 * **PPO Training Pipeline Enhancements:**
   * **Value Function Normalization (VFN) with EMA:** Implemented `RunningMeanStd` using an Exponential Moving Average (`momentum = 0.05`) to normalize Critic target returns to zero mean and unit variance during gradient updates, while denormalizing Critic predictions back to the real monetary scale when computing Generalized Advantage Estimation (GAE).
-  * **Per-Epoch GAE Recalculation (JIT-Compiled):** Recomputes GAE advantages at the beginning of each optimization epoch using the updated Critic values via a `@torch.jit.script` compiled kernel (`compiled_compute_gae`), preventing stale advantage estimates across epochs.
-  * **Full-Batch Advantage Normalization & Pure MSE Value Loss:** Normalizes advantages across the entire rollout batch (`2,048` steps) rather than per minibatch to reduce gradient variance, removes PPO-style value loss clipping in favor of pure MSE, uses **`torch.compile(agent, mode="reduce-overhead")`** with FP16 mixed precision, and applies **KL-divergence early stopping** (`target_kl_earlystop = 0.05`).
+  * **GAE Recalculation per Epoch (JIT Compiled):** Recomputes GAE advantages at the beginning of each optimization epoch using the updated Critic values via a `@torch.jit.script` compiled kernel (`compiled_compute_gae`), preventing stale advantage estimates across epochs.
+  * **Full Batch Advantage Normalization & Pure MSE Value Loss:** Normalizes advantages across the entire rollout batch (`2,048` steps) rather than per minibatch to reduce gradient variance, removes PPO value loss clipping in favor of pure MSE, uses **`torch.compile(agent, mode="reduce-overhead")`** with FP16 mixed precision, and applies **KL divergence early stopping** (`target_kl_earlystop = 0.05`).
 
 ---
 
-### 2. Physics-Informed Environment Wrappers & Differential Reward Shaping
+### 2. Physics Based Environment Wrappers & Differential Reward Shaping
 
-In `ContinuousMicrogridEnv`, the raw 4D action vector `[battery, genset_status, genset_power, grid]` forces the agent to guess the exact grid import/export power at every step; any mismatch against net demand triggers severe artificial `loss_of_load` (`10 €/kWh`) or `overgeneration` (`2 €/kWh`) penalties (`-70.67M €` in `Test 48`). Three specialized, scenario-agnostic Gymnasium wrappers were implemented in [`ppo/envs_utils.py`](ppo/envs_utils.py):
+In `ContinuousMicrogridEnv`, the raw 4D action vector `[battery, genset_status, genset_power, grid]` forces the agent to guess the exact grid import/export power at every step; any mismatch against net demand triggers severe artificial `loss_of_load` (`10 €/kWh`) or `overgeneration` (`2 €/kWh`) penalties (`-70.67M €` in `Test 48`). Three specialized, scenario agnostic Gymnasium wrappers were implemented in [`ppo/envs_utils.py`](ppo/envs_utils.py):
 
-* **`SlackBusWrapper` (Action-Space Reduction & Physical Coherence):**
+* **`SlackBusWrapper` (Action Space Reduction & Physical Coherence):**
   * **Reduces the agent's action space from 4 to 2 active actions** $[a_{\text{batt}}, a_{\text{gen}}] \in [0, 1]^2$: eliminates the redundant grid action (which polluted PPO's joint `log_prob`) and unifies diesel generator status and power into a single continuous control variable (off for $a_{\text{gen}} < 0.50$, and linearly mapped to $[P_{\text{gen,min}}, P_{\text{gen,max}}]$ for $a_{\text{gen}} \in [0.50, 1.0]$).
-  * **Analytical Grid Slack Bus:** The main utility grid automatically absorbs or supplies the exact residual power balance ($P_{\text{grid}} = P_{\text{net-load}} - P_{\text{gen}} - P_{\text{batt}}$), completely eliminating unforced loss-of-load and overgeneration penalties.
+  * **Analytical Grid Slack Bus:** The main utility grid automatically absorbs or supplies the exact residual power balance ($P_{\text{grid}} = P_{\text{net-load}} - P_{\text{gen}} - P_{\text{batt}}$), completely eliminating unforced loss of load and overgeneration penalties.
   * **PyMgrid `BatteryModule.reset()` Bug Fix:** Fixes a bug in PyMgrid where `BatteryModule.reset()` did not restore `_current_charge` and `_soc` to `init_charge` / `init_soc` at the start of new episodes.
-  * **Deterministic Solar Surplus Capture & Dynamic Pre-Solar Reserve Envelope:** When there is free solar surplus (`net_load < 0`), the battery automatically absorbs 100% of it (since grid export pays `0.00 €/kWh`). When demand exceeds solar (`net_load >= 0`), the agent controls battery discharge while optionally keeping a 58% SoC physical reserve until upcoming PV generation enters the 4–5h forecast horizon ($P_{\text{pv,horizon}} > 0.135 \cdot P_{\text{pv,max}}$, i.e., `15,081.81 kW` in Scenario 22), unlocking full discharge during high-tariff, high-CO₂ morning peak periods.
+  * **Deterministic Solar Surplus Capture & Dynamic Pre-Solar Reserve Envelope:** When there is free solar surplus (`net_load < 0`), the battery automatically absorbs 100% of it (since grid export pays `0.00 €/kWh`). When demand exceeds solar (`net_load >= 0`), the agent controls battery discharge while optionally keeping a 58% SoC physical reserve until upcoming PV generation enters the 4–5h forecast horizon ($P_{\text{pv,horizon}} > 0.135 \cdot P_{\text{pv,max}}$, i.e., `15,081.81 kW` in Scenario 22), unlocking full discharge during high tariff, high CO₂ morning peak periods.
 * **`StretchedBoundaryActionWrapper`:**
   * Linearly maps the interval $[\varepsilon, 1 - \varepsilon]$ ($\varepsilon = 0.05$) of the Beta distribution to $[0.0, 1.0]$, allowing the Actor to output exact `0.0` (100% battery hold during off-peak periods) and exact `1.0` (maximum discharge during peak periods) without suffering from the asymptotic tail of Sigmoid/Beta outputs.
-* **`SafeScaleReward` (Baseline Subtraction & Scenario-Calibrated Opportunity Cost):**
-  * Removes the unavoidable *"Grid-Only"* baseline cost $C_{\text{grid-only}}(t)$ from each step reward and charges a dynamically calibrated opportunity cost ($\lambda = 0.08582$ €/kWh in Scenario 22, derived automatically from the scenario's off-peak grid import tariffs, CO₂ intensity, battery efficiency, and cycle wear cost) per internal kWh discharged from the battery, then scales by `10,000`:
+* **`SafeScaleReward` (Baseline Subtraction & Dynamic Opportunity Cost):**
+  * Removes the unavoidable *"Grid Only"* baseline cost $C_{\text{grid-only}}(t)$ from each step reward and charges a dynamically calibrated opportunity cost ($\lambda = 0.08582$ €/kWh in Scenario 22, derived automatically from the scenario's off-peak grid import tariffs, CO₂ intensity, battery efficiency, and cycle wear cost) per internal kWh discharged from the battery, then scales by `10,000`:
 
 $$r_{\text{shaped}}(t) = \frac{r_{\text{env}}(t) + C_{\text{grid-only}}(t) - \lambda \cdot \Delta E_{\text{dis,int}}(t)}{10\,000}$$
 
@@ -248,20 +264,20 @@ To make 1,000,000-step continuous PPO runs fast enough for rapid ablation studie
 
 | Optimization Phase | Technical Change Description | Profiler Time | Improvement vs. Original |
 | :--- | :--- | :---: | :---: |
-| **0. Original Execution** | Out-of-the-box `pymgrid` with pandas, dynamic collection, and recursion. | `19.603 s` | Baseline (`0%`) |
+| **0. Original Execution** | Default `pymgrid` with pandas, dynamic collection, and recursion. | `19.603 s` | Baseline (`0%`) |
 | **1. Pandas Bypass** | Rewrite `_get_obs` without `pd.Series`/`MultiIndex`, replace `is_list_like` with `hasattr`, disable loggers. | `9.248 s` | `-52.8%` |
 | **2. Dictionary Caching** | Inject `_cached_dict` in `__init__` to avoid dynamically grouping modules in `step` and `state_dict`. | `8.418 s` | `-57.1%` |
-| **3. List Caching** | Use C-native generators and cached lists for `compute_net_load`. | `7.448 s` | `-62.0%` |
+| **3. List Caching** | Use native C generators and cached lists for `compute_net_load`. | `7.448 s` | `-62.0%` |
 | **4. Global Dynamic Purge** | Remove `iterdict` and `iterlist` calls throughout normalization, horizons, and logs. | `7.229 s` | `-63.1%` |
 | **5. Recursion Blocking** | Refactor `state_dict` and `state` in `base_module.py` to avoid triple sensor reads per step. | `7.174 s` | `-63.4%` |
-| **6. Closure Suppression** | Eliminate nested closure `as_run_output_f` re-instantiated 10,000× in `microgrid.py`. | `6.993 s` | `-64.3%` |
+| **6. Closure Suppression** | Eliminate nested closure `as_run_output_f` reinstantiated 10,000× in `microgrid.py`. | `6.993 s` | `-64.3%` |
 | **7. Direct State Access** | Call `_state_dict` directly in `base_module.py` `step` to skip redundant wrappers. | `6.961 s` | `-64.5%` |
 | **8. Analytical Slicing** | Replace Gymnasium's recursive `unflatten` with O(1) `_precompute_action_slices_analytically`. | `6.050 s` | `-69.1%` |
-| **9. Scalar Math Validation** | Replace `np.isclose` with Python C-native `math.isclose` in the energy balance loop. | `5.553 s` | `-71.7%` |
+| **9. Scalar Math Validation** | Replace `np.isclose` with Python native C `math.isclose` in the energy balance loop. | `5.553 s` | `-71.7%` |
 | **10. Silent RL Mode** | Add architectural `activate_logs` flag to bypass string formatting and dict logging during RL steps. | `4.870 s` | `-75.1%` |
 | **11. Observation Bypass** | Propagate `compute_obs=False` across module hierarchy to avoid redundant normalization/packing. | `4.362 s` | `-77.7%` |
 | **12. Direct Array Extraction** | Bypass `Microgrid.state_dict()` via `get_normalized_obs_array()` for direct NumPy state extraction. | `4.255 s` | `-78.3%` |
-| **13. Space Architecture Bypass** | Move clip validation to `__init__` (fail-fast) and pre-cache action bounds & normalization ratios. | **`3.881 s`** | **`-80.2%`** |
+| **13. Space Architecture Bypass** | Move clip validation to `__init__` (fail fast) and precache action bounds & normalization ratios. | **`3.881 s`** | **`-80.2%`** |
 
 ```python
 import cProfile
@@ -329,7 +345,7 @@ TFG_RL_MicroGrid/
 │   ├── ppo_agents.py           # DiscreteAgent (Categorical) & ContinuousAgent (Beta + Skip)
 │   ├── ppo_buffer.py           # Vectorized rollout buffer
 │   └── envs_utils.py           # SlackBusWrapper, StretchedBoundaryActionWrapper, SafeScaleReward
-├── TFG_RL_MicroGrid.ipynb      # End-to-end experiments notebook (RBC, Ray Tune, DQN, PPO)
+├── TFG_RL_MicroGrid.ipynb      # Complete experiments notebook (RBC, Ray Tune, DQN, PPO)
 ├── utils.py                    # Microgrid helpers, validation, and energy/action plots
 ├── Experiments.md              # Detailed log of all 64 continuous PPO ablation runs
 ├── TFG_AngelSanz.pdf           # Original Computer Engineering Thesis (Spanish, PDF)
@@ -340,7 +356,7 @@ TFG_RL_MicroGrid/
 ├── train_logs/                 # Exported discrete DQN & PPO training reward/loss CSVs (8 CSVs)
 ├── logs_tensorflow/            # TensorBoard logs (dqn/ scenarios 0 & 22; ppo/ 64 continuous runs)
 ├── Microgrid_RL.yml            # Conda environment specification
-├── CITATION.cff                # Machine-readable citation metadata
+├── CITATION.cff                # Citation metadata
 ├── LICENSE                     # MIT License
 └── README.md                   # Project documentation
 ```
@@ -381,14 +397,14 @@ Out of the **25 benchmark scenarios** provided by PyMgrid, the original thesis (
 | **0** | `483.87` | `160.37` | `290.40 – 1,452.00` | — | `1,920.00 / 1,920.00` |
 | **22** | `58,584.64` | `18,478.25` | `58,584.80 – 292,924.00` | `4,465.15 – 80,372.70` | `160,744.00 / 160,744.00` |
 
-### Discrete Priority-List Results (DQN & PPO vs. RBC)
+### Discrete Priority List Results (DQN & PPO vs. RBC)
 
 | Scenario | RBC Total Cost (€) | Discrete DQN (€) | DQN vs. RBC | Discrete PPO (€) | PPO vs. RBC |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **0** | `956,059.66 €` (`109.15 €/h`) | `956,130.50 €` | `-70.88 €` (`-0.007%`) | `956,060.00 €` | `-0.34 €` (`≈ 0%`) |
 | **22** | `44,142,821.01 €` (`5,039.71 €/h`) | `44,142,821.01 €` | `≈ 0 €` (`≈ 0%`) | `44,142,821.01 €` | `0 €` (`0%`) |
 
-**Key Finding from the Discrete Phase:** In `DiscreteMicrogridEnv`, actions are fixed priority lists that mirror the RBC's dispatch order. Both DQN and PPO reliably converged to the exact same static priority list as the RBC—confirming implementation correctness, while revealing that beating the RBC requires **continuous partial-dispatch control**, **physical balance enforcement**, and **arbitrage-aware reward shaping** (the exact breakthroughs later validated in the continuous Beta-PPO phase).
+**Key Finding from the Discrete Phase:** In `DiscreteMicrogridEnv`, actions are fixed priority lists that mirror the RBC's dispatch order. Both DQN and PPO reliably converged to the exact same static priority list as the RBC, confirming implementation correctness while revealing that beating the RBC requires **continuous partial dispatch control**, **physical balance enforcement**, and **arbitrage reward shaping** (the exact breakthroughs later validated in the continuous Beta-PPO phase).
 
 <details>
 <summary><strong>View original discrete Scenario 22 dispatch plots (Discrete PPO vs. RBC)</strong></summary>
@@ -407,17 +423,17 @@ Both controllers produce identical energy dispatch flows in `DiscreteMicrogridEn
 
 ## :compass: Limitations & Future Work <a id="future-work"></a>
 
-* **Multi-Seed & Cross-Scenario Generalization:** Continuous Beta-PPO results are currently reported on Scenario 22 with a fixed seed (`seed = 1234`). Next steps include multi-seed evaluation (mean ± std across 5+ seeds) and benchmarking across additional PyMgrid scenarios.
+* **Multiple Seeds & Cross Scenario Generalization:** Continuous Beta-PPO results are currently reported on Scenario 22 with a fixed seed (`seed = 1234`). Next steps include evaluation across multiple seeds (mean ± std across 5+ seeds) and benchmarking across additional PyMgrid scenarios.
 * **Standalone Packaging & Patched Simulator Release:** Extracting the 13 `pymgrid` core optimizations into a clean installable fork/patch and adding CLI entrypoints (`train.py` / `evaluate.py`) with automated unit tests.
-* **Richer Physical & Temporal Modeling:** Incorporating sequence-aware policies (GRU/LSTM or Temporal Transformers), stochastic PV/load forecast uncertainty, battery degradation curves, and hybrid DRL + optimization / decision-tree approaches.
+* **Richer Physical & Temporal Modeling:** Incorporating recurrent policies (GRU/LSTM or Temporal Transformers), stochastic PV/load forecast uncertainty, battery degradation curves, and hybrid DRL + optimization / decision tree approaches.
 
 ---
 
 ## :bulb: Conclusion <a id="conclusion"></a>
 
 This project demonstrates the complete arc from **fundamental RL reproduction to outperforming an industrial energy controller**:
-1. In the **discrete priority-list setting**, custom GPU-accelerated PyTorch DQN and PPO successfully matched the industrial RBC baseline on Scenarios 0 and 22, exposing the structural ceiling of discrete priority-list formulations.
-2. In the **continuous control setting**, combining a bounded **$\text{Beta}(\alpha, \beta)$ policy**, **physics-informed Slack Bus & boundary wrappers**, **control-variate reward shaping**, and a **5.05× faster `pymgrid` simulator** unlocked genuine Time-of-Use and CO₂ battery arbitrage—saving **`+145,913.82 €/year`** over the RBC on Scenario 22 (`95.62%` of the Perfect-Foresight LP Oracle).
+1. In the **discrete priority list setting**, custom GPU accelerated PyTorch DQN and PPO successfully matched the industrial RBC baseline on Scenarios 0 and 22, exposing the structural ceiling of discrete priority list formulations.
+2. In the **continuous control setting**, combining a bounded **$\text{Beta}(\alpha, \beta)$ policy**, **physics based Slack Bus & boundary wrappers**, **control variate reward shaping**, and a **5.05× faster `pymgrid` simulator** unlocked genuine Time-of-Use and CO₂ battery arbitrage, saving **`+145,913.82 €/year`** over the RBC on Scenario 22 (`95.62%` of the Perfect Foresight LP Oracle).
 
 ---
 
